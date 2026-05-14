@@ -1,0 +1,33 @@
+# Quality Gate Spring Boot Configuration
+gate:
+  # Gate mode: pr | baseline | release
+  mode: pr
+  # Allow live tests (external service calls)
+  allow-live: false
+  # Only run these lane IDs (empty = all)
+  only: []
+  # Skip these lane IDs
+  skip: []
+  # Coverage threshold config path
+  coverage-thresholds-path: scripts/quality-gate/coverage-thresholds.json
+  # Coverage baseline (ratchet) path
+  coverage-baseline-path: scripts/quality-gate/coverage-baseline.json
+  # Quarantine manifest path
+  quarantine-path: scripts/quality-gate/quarantine.json
+  # Output directory for reports
+  artifacts-dir: artifacts/quality-runs
+  # Git diff base ref (default: HEAD~1)
+  git-base-ref: HEAD~1
+
+spring:
+  main:
+    banner-mode: off
+    web-application-type: none
+  output:
+    ansi:
+      enabled: always
+
+logging:
+  level:
+    com.example.qualitygate: INFO
+    org.springframework: WARN

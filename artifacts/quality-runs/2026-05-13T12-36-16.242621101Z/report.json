@@ -1,0 +1,42 @@
+{
+  "timestamp" : "2026-05-13T12:36:16.247873496Z",
+  "results" : [ {
+    "lane" : "impact-report",
+    "status" : "PASSED",
+    "exitCode" : 0
+  }, {
+    "lane" : "change-policy",
+    "status" : "PASSED",
+    "exitCode" : 0
+  }, {
+    "lane" : "server-checks",
+    "status" : "SKIPPED",
+    "skipReason" : "not required by impact report (check:server)"
+  }, {
+    "lane" : "web-checks",
+    "status" : "FAILED",
+    "exitCode" : 1
+  }, {
+    "lane" : "adapter-checks",
+    "status" : "FAILED",
+    "exitCode" : 1
+  }, {
+    "lane" : "docs-checks",
+    "status" : "SKIPPED",
+    "skipReason" : "not required by impact report (check:docs)"
+  }, {
+    "lane" : "quarantine",
+    "status" : "PASSED",
+    "exitCode" : 0
+  }, {
+    "lane" : "coverage",
+    "status" : "FAILED",
+    "exitCode" : 1
+  } ],
+  "summary" : {
+    "passed" : 3,
+    "failed" : 3,
+    "skipped" : 2,
+    "total" : 8
+  }
+}

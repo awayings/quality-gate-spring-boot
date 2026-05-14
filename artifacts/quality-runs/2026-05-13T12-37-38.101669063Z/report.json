@@ -1,0 +1,34 @@
+{
+  "timestamp" : "2026-05-13T12:37:38.106792304Z",
+  "results" : [ {
+    "lane" : "impact-report",
+    "status" : "PASSED",
+    "exitCode" : 0
+  }, {
+    "lane" : "change-policy",
+    "status" : "PASSED",
+    "exitCode" : 0
+  }, {
+    "lane" : "server-checks",
+    "status" : "SKIPPED",
+    "skipReason" : "not required by impact report (check:server)"
+  }, {
+    "lane" : "compile-check",
+    "status" : "PASSED",
+    "exitCode" : 0
+  }, {
+    "lane" : "quarantine",
+    "status" : "PASSED",
+    "exitCode" : 0
+  }, {
+    "lane" : "coverage",
+    "status" : "FAILED",
+    "exitCode" : 1
+  } ],
+  "summary" : {
+    "passed" : 4,
+    "failed" : 1,
+    "skipped" : 1,
+    "total" : 6
+  }
+}

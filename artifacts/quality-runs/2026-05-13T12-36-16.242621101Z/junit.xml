@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="quality-gate" tests="8"
+             failures="3"
+             timestamp="2026-05-13T12:36:16.268262414Z">
+    <testcase name="impact-report" classname="quality-gate"
+              time="0.0"/>
+    <testcase name="change-policy" classname="quality-gate"
+              time="0.0"/>
+    <testcase name="server-checks" classname="quality-gate"
+              time="0.0">
+      <skipped message="not required by impact report (check:server)"/>
+    </testcase>
+    <testcase name="web-checks" classname="quality-gate"
+              time="0.0">
+      <failure message="Exit code 1"/>
+    </testcase>
+    <testcase name="adapter-checks" classname="quality-gate"
+              time="0.0">
+      <failure message="Exit code 1"/>
+    </testcase>
+    <testcase name="docs-checks" classname="quality-gate"
+              time="0.0">
+      <skipped message="not required by impact report (check:docs)"/>
+    </testcase>
+    <testcase name="quarantine" classname="quality-gate"
+              time="0.0"/>
+    <testcase name="coverage" classname="quality-gate"
+              time="0.0">
+      <failure message="Exit code 1"/>
+    </testcase>
+  </testsuite>
+</testsuites>

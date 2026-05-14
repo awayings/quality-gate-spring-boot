@@ -1,0 +1,42 @@
+{
+  "timestamp" : "2026-05-13T12:24:59.068139460Z",
+  "results" : [ {
+    "lane" : "impact-report",
+    "status" : "ERROR",
+    "error" : "Process exited with an error: 1 (Exit value: 1)"
+  }, {
+    "lane" : "change-policy",
+    "status" : "ERROR",
+    "error" : "Process exited with an error: 1 (Exit value: 1)"
+  }, {
+    "lane" : "server-checks",
+    "status" : "ERROR",
+    "error" : "Process exited with an error: 1 (Exit value: 1)"
+  }, {
+    "lane" : "web-checks",
+    "status" : "ERROR",
+    "error" : "Process exited with an error: 1 (Exit value: 1)"
+  }, {
+    "lane" : "adapter-checks",
+    "status" : "ERROR",
+    "error" : "Process exited with an error: 1 (Exit value: 1)"
+  }, {
+    "lane" : "docs-checks",
+    "status" : "ERROR",
+    "error" : "Process exited with an error: 1 (Exit value: 1)"
+  }, {
+    "lane" : "quarantine",
+    "status" : "ERROR",
+    "error" : "Process exited with an error: 1 (Exit value: 1)"
+  }, {
+    "lane" : "coverage",
+    "status" : "ERROR",
+    "error" : "Process exited with an error: 1 (Exit value: 1)"
+  } ],
+  "summary" : {
+    "passed" : 0,
+    "failed" : 0,
+    "skipped" : 0,
+    "total" : 8
+  }
+}

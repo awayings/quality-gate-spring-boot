@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="quality-gate" tests="8"
+             failures="0"
+             timestamp="2026-05-13T12:25:32.320164473Z">
+    <testcase name="impact-report" classname="quality-gate"
+              time="0.0">
+      <error message="Process exited with an error: 1 (Exit value: 1)"/>
+    </testcase>
+    <testcase name="change-policy" classname="quality-gate"
+              time="0.0">
+      <error message="Process exited with an error: 1 (Exit value: 1)"/>
+    </testcase>
+    <testcase name="server-checks" classname="quality-gate"
+              time="0.0">
+      <error message="Process exited with an error: 1 (Exit value: 1)"/>
+    </testcase>
+    <testcase name="web-checks" classname="quality-gate"
+              time="0.0">
+      <error message="Process exited with an error: 1 (Exit value: 1)"/>
+    </testcase>
+    <testcase name="adapter-checks" classname="quality-gate"
+              time="0.0">
+      <error message="Process exited with an error: 1 (Exit value: 1)"/>
+    </testcase>
+    <testcase name="docs-checks" classname="quality-gate"
+              time="0.0">
+      <error message="Process exited with an error: 1 (Exit value: 1)"/>
+    </testcase>
+    <testcase name="quarantine" classname="quality-gate"
+              time="0.0">
+      <error message="Process exited with an error: 1 (Exit value: 1)"/>
+    </testcase>
+    <testcase name="coverage" classname="quality-gate"
+              time="0.0">
+      <error message="Process exited with an error: 1 (Exit value: 1)"/>
+    </testcase>
+  </testsuite>
+</testsuites>

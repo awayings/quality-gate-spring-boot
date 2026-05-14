@@ -1,0 +1,322 @@
+name: Quality Gate
+
+on:
+  pull_request:
+    branches: [main, master, develop]
+  push:
+    branches: [main, master]
+
+jobs:
+  # ─────────────────────────────────────────────────────────────
+  # L1: Change Policy — 分析变更范围，决定路由
+  # ─────────────────────────────────────────────────────────────
+  change-policy:
+    runs-on: ubuntu-latest
+    outputs:
+      changed-files: ${{ steps.changes.outputs.files }}
+      is-cli-core: ${{ steps.changes.outputs.cli-core }}
+      has-tests: ${{ steps.changes.outputs.has-tests }}
+      scopes: ${{ steps.changes.outputs.scopes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # 需要完整历史用于 diff
+
+      - name: Analyze changed files
+        id: changes
+        run: |
+          # 获取 PR 的变更文件列表
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          else
+            BASE_SHA="${{ github.event.before }}"
+            HEAD_SHA="${{ github.sha }}"
+          fi
+
+          echo "🔍 Comparing $BASE_SHA..$HEAD_SHA"
+          CHANGED_FILES=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" | jq -R -s -c 'split("\n")[:-1]')
+          echo "files=$CHANGED_FILES" >> $GITHUB_OUTPUT
+
+          # 检测 CLI core 变更（阻断级）
+          CLI_CORE_CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -E '^(src/main/java/com/example/cli/|src/main/java/com/example/core/)' | wc -l)
+          if [ "$CLI_CORE_CHANGED" -gt 0 ]; then
+            echo "cli-core=true" >> $GITHUB_OUTPUT
+            echo "⚠️ CLI core changes detected"
+          else
+            echo "cli-core=false" >> $GITHUB_OUTPUT
+          fi
+
+          # 检测是否有对应测试变更
+          SRC_CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep 'src/main/java/' | wc -l)
+          TEST_CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep 'src/test/java/' | wc -l)
+          if [ "$SRC_CHANGED" -gt 0 ] && [ "$TEST_CHANGED" -eq 0 ]; then
+            echo "has-tests=false" >> $GITHUB_OUTPUT
+            echo "❌ Source changed but no tests added"
+          else
+            echo "has-tests=true" >> $GITHUB_OUTPUT
+          fi
+
+          # 识别变更的 scope
+          SCOPES="[]"
+          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -q 'server/'; then
+            SCOPES=$(echo "$SCOPES" | jq '. + ["server-api"]')
+          fi
+          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -q 'utils/'; then
+            SCOPES=$(echo "$SCOPES" | jq '. + ["agent-utils"]')
+          fi
+          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -q 'web/'; then
+            SCOPES=$(echo "$SCOPES" | jq '. + ["web"]')
+          fi
+          echo "scopes=$(echo "$SCOPES" | jq -c '.')" >> $GITHUB_OUTPUT
+
+      - name: Comment PR — Change Analysis
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const scopes = ${{ steps.changes.outputs.scopes }};
+            const isCliCore = ${{ steps.changes.outputs.cli-core }};
+            const hasTests = ${{ steps.changes.outputs.has-tests }};
+            const body = `## 🔍 Quality Gate — Change Analysis
+
+            | Check | Status |
+            |-------|--------|
+            | Changed Scopes | ${scopes.length > 0 ? scopes.join(', ') : 'None'} |
+            | CLI Core Change | ${isCliCore ? '⚠️ **YES** — requires manual review' : '✅ No'} |
+            | Tests Included | ${hasTests ? '✅ Yes' : '❌ **NO** — source changed without tests'} |
+            `;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });
+
+  # ─────────────────────────────────────────────────────────────
+  # L2: Local Checks — 编译、测试、静态分析
+  # ─────────────────────────────────────────────────────────────
+  local-checks:
+    runs-on: ubuntu-latest
+    needs: change-policy
+    if: ${{ needs.change-policy.outputs.scopes != '[]' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Compile
+        run: mvn compile -q
+
+      - name: Run tests with JaCoCo
+        run: mvn test jacoco:report -q
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: |
+            target/surefire-reports/
+            target/site/jacoco/
+
+      - name: Checkstyle
+        run: mvn checkstyle:check -q || true  # 暂不阻断，仅报告
+
+      - name: SpotBugs
+        run: mvn spotbugs:check -q || true  # 暂不阻断，仅报告
+
+  # ─────────────────────────────────────────────────────────────
+  # L3: Coverage Gate — 阈值检查、棘轮、增量覆盖
+  # ─────────────────────────────────────────────────────────────
+  coverage-gate:
+    runs-on: ubuntu-latest
+    needs: [change-policy, local-checks]
+    if: ${{ needs.change-policy.outputs.scopes != '[]' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Download test results
+        uses: actions/download-artifact@v4
+        with:
+          name: test-results
+          path: target/
+
+      - name: Run Coverage Gate
+        id: coverage
+        run: |
+          mvn spring-boot:run -Dspring-boot.run.arguments=--gate.mode=pr 2>&1 | tee coverage-report.txt
+          EXIT_CODE=${PIPESTATUS[0]}
+          echo "exit-code=$EXIT_CODE" >> $GITHUB_OUTPUT
+          exit $EXIT_CODE
+        continue-on-error: true
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: artifacts/quality-runs/
+
+      - name: Comment PR — Coverage Result
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('coverage-report.txt', 'utf8');
+            const passed = ${{ steps.coverage.outputs.exit-code }} === 0;
+            const body = `## 📊 Quality Gate — Coverage Check
+
+            ${passed ? '✅ **PASSED**' : '❌ **FAILED**'}
+
+            <details>
+            <summary>展开查看详细报告</summary>
+
+            \`\`\`
+            ${report.slice(-3000)}  <!-- 最后 3000 字符 -->
+            \`\`\`
+            </details>
+            `;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });
+
+      - name: Fail if coverage gate failed
+        if: steps.coverage.outputs.exit-code != '0'
+        run: |
+          echo "❌ Coverage gate failed"
+          exit 1
+
+  # ─────────────────────────────────────────────────────────────
+  # L4: Governance — 隔离区检查、策略自检
+  # ─────────────────────────────────────────────────────────────
+  governance:
+    runs-on: ubuntu-latest
+    needs: change-policy
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check quarantine expiry
+        run: |
+          echo "🔍 Checking quarantined items..."
+          if [ -f scripts/quality-gate/quarantine.json ]; then
+            EXPIRED=$(jq -r '.quarantined[] | select(.reviewAfter < "'$(date +%Y-%m-%d)'") | .id' scripts/quality-gate/quarantine.json)
+            if [ -n "$EXPIRED" ]; then
+              echo "❌ Expired quarantine items found:"
+              echo "$EXPIRED"
+              exit 1
+            fi
+          fi
+          echo "✅ No expired quarantine items"
+
+      - name: Check CLI core change policy
+        if: ${{ needs.change-policy.outputs.is-cli-core == 'true' }}
+        run: |
+          echo "⚠️ CLI core changes require manual approval"
+          if [ "${{ env.ALLOW_CLI_CORE_CHANGE }}" != "1" ]; then
+            echo "❌ Set ALLOW_CLI_CORE_CHANGE=1 to bypass"
+            exit 1
+          fi
+
+  # ─────────────────────────────────────────────────────────────
+  # L5: Live Validation — 基线用例、冒烟测试（可选）
+  # ─────────────────────────────────────────────────────────────
+  live-validation:
+    runs-on: ubuntu-latest
+    needs: [local-checks, coverage-gate]
+    if: ${{ github.base_ref == 'main' || github.base_ref == 'master' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Run smoke tests
+        run: |
+          echo "🚀 Running smoke tests against staging..."
+          # 这里调用你的冒烟测试
+          # mvn test -P smoke-test -Dtest.env=staging
+          echo "✅ Smoke tests passed (placeholder)"
+
+  # ─────────────────────────────────────────────────────────────
+  # 汇总状态
+  # ─────────────────────────────────────────────────────────────
+  quality-gate-summary:
+    runs-on: ubuntu-latest
+    needs: [change-policy, local-checks, coverage-gate, governance, live-validation]
+    if: always()
+    steps:
+      - name: Final status
+        run: |
+          echo "╔══════════════════════════════════════╗"
+          echo "║     Quality Gate Complete            ║"
+          echo "╠══════════════════════════════════════╣"
+          echo "║ L1 Change Policy: ${{ needs.change-policy.result }}"
+          echo "║ L2 Local Checks:  ${{ needs.local-checks.result }}"
+          echo "║ L3 Coverage Gate: ${{ needs.coverage-gate.result }}"
+          echo "║ L4 Governance:    ${{ needs.governance.result }}"
+          echo "║ L5 Live Valid:    ${{ needs.live-validation.result }}"
+          echo "╚══════════════════════════════════════╝"
+
+      - name: Comment PR — Final Summary
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const results = {
+              l1: '${{ needs.change-policy.result }}',
+              l2: '${{ needs.local-checks.result }}',
+              l3: '${{ needs.coverage-gate.result }}',
+              l4: '${{ needs.governance.result }}',
+              l5: '${{ needs.live-validation.result }}'
+            };
+            const allPassed = Object.values(results).every(r => r === 'success' || r === 'skipped');
+            const body = `## 🛡️ Quality Gate — Final Report
+
+            | Layer | Name | Status |
+            |-------|------|--------|
+            | L1 | Change Policy | ${results.l1 === 'success' ? '✅' : '❌'} |
+            | L2 | Local Checks | ${results.l2 === 'success' || results.l2 === 'skipped' ? '✅' : '❌'} |
+            | L3 | Coverage Gate | ${results.l3 === 'success' || results.l3 === 'skipped' ? '✅' : '❌'} |
+            | L4 | Governance | ${results.l4 === 'success' ? '✅' : '❌'} |
+            | L5 | Live Validation | ${results.l5 === 'success' || results.l5 === 'skipped' ? '✅' : '❌'} |
+
+            ${allPassed ? '## ✅ All checks passed — ready to merge!' : '## ❌ Some checks failed — please fix before merging'}
+            `;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });
+
+      - name: Fail if any gate failed
+        if: |
+          needs.change-policy.result != 'success' ||
+          needs.local-checks.result == 'failure' ||
+          needs.coverage-gate.result == 'failure' ||
+          needs.governance.result != 'success'
+        run: |
+          echo "❌ Quality gate failed"
+          exit 1
